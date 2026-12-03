@@ -8,6 +8,11 @@ const UP_KEY_CODE = 38;
 const DOWN_KEY_CODE = 40;
 const ENTER_KEY_CODE = 13;
 
+// Keep the dropdown this far above the bottom of the viewport, and never let a
+// long list squeeze it below this height.
+const AUTOCOMPLETE_VIEWPORT_MARGIN = 10;
+const AUTOCOMPLETE_MIN_HEIGHT = 100;
+
 (function(factory) {
   if (typeof define === "function" && define.amd) {
     define(["jquery"], factory);
@@ -114,7 +119,11 @@ const ENTER_KEY_CODE = 13;
             } else {
               this.hideAutocomplete();
             }
-          } else if (!this.showingAutocomplete && word[0] === "@") {
+          } else if (
+            !this.showingAutocomplete &&
+            event.keyCode !== ENTER_KEY_CODE &&
+            word[0] === "@"
+          ) {
             this.suggestions = this.getSuggestions(trimmedWord);
             this.selectedIndex = 0;
             this.showAutocomplete(absoluteIndex, selection.anchorNode);
@@ -147,6 +156,8 @@ const ENTER_KEY_CODE = 13;
         }
 
         const newWord = this.suggestions[this.selectedIndex];
+
+        this.hideAutocomplete();
 
         if (this.onSelect !== undefined) {
           this.onSelect(newWord);
@@ -203,6 +214,22 @@ const ENTER_KEY_CODE = 13;
         this.autocompleteContainer.style.position = "absolute";
         this.autocompleteContainer.style.backgroundColor = "#e4e4e4";
         this.autocompleteContainer.style.zIndex = Number.MAX_SAFE_INTEGER;
+        this.autocompleteContainer.style.overflowY = "auto";
+        this.autocompleteContainer.style.maxHeight =
+          String(
+            Math.max(
+              window.innerHeight -
+                this.autocompleteAnchor.top -
+                AUTOCOMPLETE_VIEWPORT_MARGIN,
+              AUTOCOMPLETE_MIN_HEIGHT
+            )
+          ) + "px";
+
+        // Keep focus in the editor when the scrollbar is used, otherwise the
+        // blur handler would close the dropdown.
+        this.autocompleteContainer.addEventListener("mousedown", event => {
+          event.preventDefault();
+        });
 
         document.body.appendChild(this.autocompleteContainer);
       };
@@ -214,6 +241,7 @@ const ENTER_KEY_CODE = 13;
           );
         }
         const autocompleteContent = document.createElement("div");
+        let selectedSuggestionDiv = null;
 
         this.suggestions.forEach((suggestion, idx) => {
           const suggestionDiv = document.createElement("div");
@@ -224,6 +252,7 @@ const ENTER_KEY_CODE = 13;
           if (this.selectedIndex === idx) {
             suggestionDiv.style.backgroundColor = "#2e6da4";
             suggestionDiv.style.color = "white";
+            selectedSuggestionDiv = suggestionDiv;
           }
 
           suggestionDiv.addEventListener("mousedown", () => {
@@ -233,8 +262,26 @@ const ENTER_KEY_CODE = 13;
           autocompleteContent.appendChild(suggestionDiv);
         });
 
+        const scrollTop = this.autocompleteContainer.scrollTop;
         this.autocompleteContainer.innerHTML = "";
         this.autocompleteContainer.appendChild(autocompleteContent);
+        this.autocompleteContainer.scrollTop = scrollTop;
+
+        if (selectedSuggestionDiv !== null) {
+          this.scrollSuggestionIntoView(selectedSuggestionDiv);
+        }
+      };
+
+      this.scrollSuggestionIntoView = suggestionDiv => {
+        const container = this.autocompleteContainer;
+        const top = suggestionDiv.offsetTop;
+        const bottom = top + suggestionDiv.offsetHeight;
+
+        if (top < container.scrollTop) {
+          container.scrollTop = top;
+        } else if (bottom > container.scrollTop + container.clientHeight) {
+          container.scrollTop = bottom - container.clientHeight;
+        }
       };
 
       this.hideAutocomplete = () => {

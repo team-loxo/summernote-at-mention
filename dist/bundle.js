@@ -3729,6 +3729,11 @@ var UP_KEY_CODE = 38;
 var DOWN_KEY_CODE = 40;
 var ENTER_KEY_CODE = 13;
 
+// Keep the dropdown this far above the bottom of the viewport, and never let a
+// long list squeeze it below this height.
+var AUTOCOMPLETE_VIEWPORT_MARGIN = 10;
+var AUTOCOMPLETE_MIN_HEIGHT = 100;
+
 (function (factory) {
   if (true) {
     !(__WEBPACK_AMD_DEFINE_ARRAY__ = [__webpack_require__(329)], __WEBPACK_AMD_DEFINE_FACTORY__ = (factory),
@@ -3830,7 +3835,7 @@ var ENTER_KEY_CODE = 13;
             } else {
               _this.hideAutocomplete();
             }
-          } else if (!_this.showingAutocomplete && word[0] === "@") {
+          } else if (!_this.showingAutocomplete && event.keyCode !== ENTER_KEY_CODE && word[0] === "@") {
             _this.suggestions = _this.getSuggestions(trimmedWord);
             _this.selectedIndex = 0;
             _this.showAutocomplete(absoluteIndex, selection.anchorNode);
@@ -3865,6 +3870,8 @@ var ENTER_KEY_CODE = 13;
         }
 
         var newWord = _this.suggestions[_this.selectedIndex];
+
+        _this.hideAutocomplete();
 
         if (_this.onSelect !== undefined) {
           _this.onSelect(newWord);
@@ -3913,6 +3920,14 @@ var ENTER_KEY_CODE = 13;
         _this.autocompleteContainer.style.position = "absolute";
         _this.autocompleteContainer.style.backgroundColor = "#e4e4e4";
         _this.autocompleteContainer.style.zIndex = Number.MAX_SAFE_INTEGER;
+        _this.autocompleteContainer.style.overflowY = "auto";
+        _this.autocompleteContainer.style.maxHeight = String(Math.max(window.innerHeight - _this.autocompleteAnchor.top - AUTOCOMPLETE_VIEWPORT_MARGIN, AUTOCOMPLETE_MIN_HEIGHT)) + "px";
+
+        // Keep focus in the editor when the scrollbar is used, otherwise the
+        // blur handler would close the dropdown.
+        _this.autocompleteContainer.addEventListener("mousedown", function (event) {
+          event.preventDefault();
+        });
 
         document.body.appendChild(_this.autocompleteContainer);
       };
@@ -3922,6 +3937,7 @@ var ENTER_KEY_CODE = 13;
           throw new Error("Cannot call renderAutocomplete without an autocompleteContainer. ");
         }
         var autocompleteContent = document.createElement("div");
+        var selectedSuggestionDiv = null;
 
         _this.suggestions.forEach(function (suggestion, idx) {
           var suggestionDiv = document.createElement("div");
@@ -3932,6 +3948,7 @@ var ENTER_KEY_CODE = 13;
           if (_this.selectedIndex === idx) {
             suggestionDiv.style.backgroundColor = "#2e6da4";
             suggestionDiv.style.color = "white";
+            selectedSuggestionDiv = suggestionDiv;
           }
 
           suggestionDiv.addEventListener("mousedown", function () {
@@ -3941,8 +3958,26 @@ var ENTER_KEY_CODE = 13;
           autocompleteContent.appendChild(suggestionDiv);
         });
 
+        var scrollTop = _this.autocompleteContainer.scrollTop;
         _this.autocompleteContainer.innerHTML = "";
         _this.autocompleteContainer.appendChild(autocompleteContent);
+        _this.autocompleteContainer.scrollTop = scrollTop;
+
+        if (selectedSuggestionDiv !== null) {
+          _this.scrollSuggestionIntoView(selectedSuggestionDiv);
+        }
+      };
+
+      this.scrollSuggestionIntoView = function (suggestionDiv) {
+        var container = _this.autocompleteContainer;
+        var top = suggestionDiv.offsetTop;
+        var bottom = top + suggestionDiv.offsetHeight;
+
+        if (top < container.scrollTop) {
+          container.scrollTop = top;
+        } else if (bottom > container.scrollTop + container.clientHeight) {
+          container.scrollTop = bottom - container.clientHeight;
+        }
       };
 
       this.hideAutocomplete = function () {
